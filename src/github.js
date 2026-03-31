@@ -1,12 +1,14 @@
 // src/github.js
-import { Octokit } from '@octokit/rest';
-import { createAppAuth } from '@octokit/auth-app';
-import { reviewCode } from './reviewer.js';
-import fs from 'fs';
+import { Octokit } from "@octokit/rest";
+import { createAppAuth } from "@octokit/auth-app";
+import { reviewCode } from "./reviewer.js";
+import fs from "fs";
 
 // ─── Create Authenticated Octokit Client ──────────────────────────────────
 const getOctokit = async (installationId) => {
-  const privateKey = fs.readFileSync(process.env.GITHUB_PRIVATE_KEY_PATH, 'utf8');
+  const privateKey =
+    process.env.GITHUB_PRIVATE_KEY ||
+    fs.readFileSync(process.env.GITHUB_PRIVATE_KEY_PATH, "utf8");
 
   const auth = createAppAuth({
     appId: process.env.GITHUB_APP_ID,
@@ -14,7 +16,7 @@ const getOctokit = async (installationId) => {
     installationId,
   });
 
-  const { token } = await auth({ type: 'installation' });
+  const { token } = await auth({ type: "installation" });
 
   return new Octokit({ auth: token });
 };
@@ -23,10 +25,10 @@ const getOctokit = async (installationId) => {
 export const handlePullRequest = async (payload) => {
   const { pull_request, repository, installation } = payload;
 
-  const owner        = repository.owner.login;
-  const repo         = repository.name;
-  const prNumber     = pull_request.number;
-  const prTitle      = pull_request.title;
+  const owner = repository.owner.login;
+  const repo = repository.name;
+  const prNumber = pull_request.number;
+  const prTitle = pull_request.title;
   const installationId = installation.id;
 
   console.log(`📂 Fetching changed files for PR #${prNumber}...`);
@@ -45,35 +47,56 @@ export const handlePullRequest = async (payload) => {
 
     // ── Step 2: Filter to code files only ────────────────────────────────
     const codeExtensions = [
-      '.js', '.jsx', '.ts', '.tsx',
-      '.py', '.java', '.go', '.rb',
-      '.php', '.cs', '.cpp', '.c', '.h',
+      ".js",
+      ".jsx",
+      ".ts",
+      ".tsx",
+      ".py",
+      ".java",
+      ".go",
+      ".rb",
+      ".php",
+      ".cs",
+      ".cpp",
+      ".c",
+      ".h",
     ];
 
-    const codeFiles = files.filter(file =>
-      codeExtensions.some(ext => file.filename.endsWith(ext)) &&
-      file.status !== 'removed'
+    const codeFiles = files.filter(
+      (file) =>
+        codeExtensions.some((ext) => file.filename.endsWith(ext)) &&
+        file.status !== "removed",
     );
 
     if (codeFiles.length === 0) {
-      console.log('⏭️  No reviewable code files found, skipping...');
-      await postComment(octokit, owner, repo, prNumber,
-        '🤖 **AI Code Reviewer**: No code files to review in this PR.'
+      console.log("⏭️  No reviewable code files found, skipping...");
+      await postComment(
+        octokit,
+        owner,
+        repo,
+        prNumber,
+        "🤖 **AI Code Reviewer**: No code files to review in this PR.",
       );
       return;
     }
 
     // ── Step 3: Build diff summary ────────────────────────────────────────
-    const codeChanges = codeFiles.map(file => `
+    const codeChanges = codeFiles
+      .map((file) =>
+        `
 ### File: ${file.filename}
 Status: ${file.status} (+${file.additions} additions, -${file.deletions} deletions)
 
 \`\`\`diff
-${file.patch || 'Binary file or patch unavailable'}
+${file.patch || "Binary file or patch unavailable"}
 \`\`\`
-    `.trim()).join('\n\n---\n\n');
+    `.trim(),
+      )
+      .join("\n\n---\n\n");
 
-    console.log(`🧠 Sending ${codeFiles.length} file(s) to Claude for review...`);
+    console.log(
+      `🧠 Sending ${codeFiles.length} file(s) to Claude for review...`,
+    );
 
     // ── Step 4: Get Claude's review ───────────────────────────────────────
     const review = await reviewCode(codeChanges, prTitle, codeFiles.length);
@@ -82,9 +105,8 @@ ${file.patch || 'Binary file or patch unavailable'}
     await postComment(octokit, owner, repo, prNumber, review);
 
     console.log(`✅ Review posted on PR #${prNumber}`);
-
   } catch (error) {
-    console.error('❌ Error handling PR:', error.message);
+    console.error("❌ Error handling PR:", error.message);
   }
 };
 
