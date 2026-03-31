@@ -6,9 +6,16 @@ import fs from "fs";
 
 // ─── Create Authenticated Octokit Client ──────────────────────────────────
 const getOctokit = async (installationId) => {
-  const privateKey =
-    process.env.GITHUB_PRIVATE_KEY ||
-    fs.readFileSync(process.env.GITHUB_PRIVATE_KEY_PATH, "utf8");
+  let privateKey;
+
+  if (process.env.GITHUB_PRIVATE_KEY) {
+    // Railway — read from environment variable
+    // Railway sometimes escapes newlines, so we fix them
+    privateKey = process.env.GITHUB_PRIVATE_KEY.replace(/\\n/g, "\n");
+  } else {
+    // Local — read from file
+    privateKey = fs.readFileSync(process.env.GITHUB_PRIVATE_KEY_PATH, "utf8");
+  }
 
   const auth = createAppAuth({
     appId: process.env.GITHUB_APP_ID,
@@ -17,10 +24,8 @@ const getOctokit = async (installationId) => {
   });
 
   const { token } = await auth({ type: "installation" });
-
   return new Octokit({ auth: token });
 };
-
 // ─── Main Handler ─────────────────────────────────────────────────────────
 export const handlePullRequest = async (payload) => {
   const { pull_request, repository, installation } = payload;
